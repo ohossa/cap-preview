@@ -77,9 +77,11 @@ export default defineConfig({
     }
   ],
   webServer: {
-    command: "npm run preview",
+    command: "npx vite preview --host 127.0.0.1 --port 4173 --strictPort",
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000
+    timeout: 60_000,
+    stdout: "pipe",
+    stderr: "pipe"
   }
 });
