@@ -1,51 +1,109 @@
-# Semi Seniors 26' — Cap Preview
+# Semi Seniors 26' — ASU Medicine Cap Preview
 
-Interactive 3D preview of the Semi Seniors 26' cohort cap for the Faculty of
-Medicine, Ain Shams University. Students type their name in Arabic and watch
-it appear as embroidery on the wearer's left side, in real time.
+Interactive 3D cap preview for **Ain Shams University · Faculty of Medicine (Semi Seniors 26')**, built with **Vite**, **TypeScript**, **Three.js**, and a Blender-generated `public/cap.glb` model. Students enter their name in Arabic and preview it live as raised warm champagne/gold-cream satin embroidery across the wearer's left (`+X`) side panel.
 
-**Live site:** `https://USERNAME.github.io/REPO/`
+**Live site:** <https://ohossa.github.io/cap-preview/>
 
-## What it does
+---
 
-- Renders a washed navy six-panel dad cap with a pre-curved brim, panel seams,
-  stitched eyelets, sweatband, back strap and brass buckle
-- Projects the SEMI SENIORS 26' ASU emblem onto the curved front panel as an
-  embroidery decal that follows the fabric
-- Writes the typed Arabic name onto the wearer's left side as cream satin
-  embroidery with a generated normal map so the thread catches light
-- Adapts to the device: low-memory phones get lighter geometry and no shadows,
-  desktops get the full-detail model with soft shadows
-- No build step, no server, no API keys
+## Features
 
-## Deploy
+- **Blender-authored 3D model (`public/cap.glb`)**: Unstructured washed-navy 6-panel cotton twill dad cap with curved visor, 4-row brim stitching, radial panel seams, 6 stitched eyelets, top button, rear keyhole strap, brushed antique-brass buckle, and two-tone raised front emblem (`SEMI / SENIORS / 26' / ASU`, stethoscope, tilted orbits, and 4-point sparkle stars).
+- **Real-time Arabic side embroidery**: Single RTL Arabic-only input (`lang="ar"`, `dir="rtl"`, placeholder `اكتب اسمك`) rendered horizontally across the curved `+X` `NameArea` patch via a high-resolution `1536×512` runtime `CanvasTexture` + bump map (`Aref Ruqaa` Bold with `Rakkas` fallback). Strips Latin letters and digits, preserves Arabic word spaces, enforces a 14-character limit, and keeps `NameArea` transparent when blank.
+- **Studio Three.js viewer**: `ACESFilmicToneMapping`, sRGB output, `RoomEnvironment` PMREM reflections, soft studio shadows on desktop (`high` tier), DPR capped at `<= 2`, `OrbitControls` with drag-to-rotate and gentle auto-rotate until first interaction, and responsive layout down to `360px` width.
+- **Offline-safe self-hosted fonts & subpath build**: Self-hosted `@fontsource/*` `.woff2` fonts and Vite `base: "./"` so the built `dist/` bundle runs identically at `/` and `/cap-preview/`.
 
-1. Push this repository to `main` on GitHub.
-2. Open **Settings → Pages**. Set **Source** to **GitHub Actions**.
-3. The included workflow builds, tests and deploys on every push.
+---
 
-## Local testing
+## Local Development, Build & Tests
 
-npm install
+### Prerequisites
+
+- **Node.js 22+** and **npm**
+- **Python 3.12+** (pure standard library for GLB validation; `Pillow` and `numpy` if regenerating textures with Blender)
+- **Blender 5.3** (only needed when regenerating `public/cap.glb`)
+
+### Commands
+
+```bash
+# Install dependencies
+npm ci
+
+# Validate public/cap.glb against the model contract
+npm run validate:glb
+
+# Start Vite dev server
+npm run dev
+
+# Type-check TypeScript
+npm run typecheck
+
+# Build production bundle into dist/
+npm run build
+
+# Preview built dist/ locally on http://127.0.0.1:4173
+npm run preview
+
+# Install Playwright Chromium & run the 20-test suite
 npx playwright install --with-deps chromium
 npm test
 
-## URL options
+# Capture visual QA screenshots into docs/qa/
+npm run qa:screenshots
+```
 
-| URL | Effect |
-|---|---|
-| `/` | Normal site |
-| `/?selftest=1` | 15 in-page assertions with a pass/fail report |
-| `/?debug=1` | Live FPS, draw calls, triangles |
-| `/?quality=low` | Force the mobile quality tier |
-| `/?quality=high` | Force the desktop quality tier |
+---
 
-## Credits
+## Blender 3D Asset Pipeline
 
-- 3D engine: three.js r184 (MIT) via jsDelivr
-- Arabic calligraphy: Aref Ruqaa and Rakkas (SIL OFL) via Google Fonts
-- UI type: Manrope (SIL OFL)
+`public/cap.glb` is generated deterministically from `tools/create_cap_blender.py` and verified by `tools/validate_glb.py`:
 
-## Licence
+```bash
+# Regenerate public/cap.glb in headless Blender (macOS)
+/Applications/Blender.app/Contents/MacOS/Blender --background --python tools/create_cap_blender.py
 
-MIT.
+# Validate GLB hierarchy, materials, triangle budget, dimensions, and NameArea UVs
+python3 tools/validate_glb.py
+```
+
+Key `public/cap.glb` contract details (see [`docs/model-contract.md`](docs/model-contract.md)):
+
+- Uncompressed glTF 2.0 binary (`+Y` up, `+Z` front, `+X` wearer's left, root `Cap_Root`)
+- 12 named nodes (`Crown`, `BrimTop`, `BrimUnder`, `BrimEdge`, `Button`, `PanelSeams`, `BrimStitching`, `Eyelets`, `FrontEmblem`, `NameArea`, `Strap`, `Buckle`)
+- 6 named materials (`Cap_Fabric`, `Cap_Brim`, `Stitch_Thread`, `Emblem_Embroidery`, `Name_Embroidery`, `Buckle_Metal`)
+- Triangle budget: `40,000–75,000` triangles (`61,828` in committed `public/cap.glb`, `4.20 MB`)
+
+---
+
+## URL Query Parameters
+
+| Query | Effect |
+| --- | --- |
+| `?debug=1` | Displays the debug HUD (`fps`, `quality`, `usingGLB`, `drawCalls`, `triangles`, `NameArea` state) |
+| `?quality=low` | Forces the lightweight mobile tier (reduced DPR cap, shadows disabled) |
+| `?quality=high` | Forces the full desktop tier (`PCFSoftShadowMap`, DPR capped at `2`) |
+
+---
+
+## Documentation & References
+
+- [`reference/cap-front-left-3q.jpg`](reference/cap-front-left-3q.jpg) — Reference front-left 3/4 photograph
+- [`reference/cap-front-emblem.jpg`](reference/cap-front-emblem.jpg) — Reference front emblem close-up photograph
+- [`docs/reference-analysis.md`](docs/reference-analysis.md) — Visual breakdown of silhouette, fabric, seams, and two-tone embroidery
+- [`docs/model-contract.md`](docs/model-contract.md) — Canonical `public/cap.glb` node, material, dimension, and UV contract
+- [`docs/visual-qa.md`](docs/visual-qa.md) — Visual QA report and captured screenshots (`docs/qa/`)
+
+---
+
+## CI/CD & GitHub Pages
+
+- [`.github/workflows/tests.yml`](.github/workflows/tests.yml): Runs `npm run validate:glb`, `npm run typecheck`, `npm run build`, and the Playwright suite on pushes and PRs to `main`, uploading `playwright-report/` as an artifact.
+- [`.github/workflows/pages.yml`](.github/workflows/pages.yml): Builds `dist/` with Vite and deploys to GitHub Pages on pushes to `main`.
+
+---
+
+## Credits & License
+
+- 3D engine: [Three.js](https://threejs.org/) `0.184.0` (MIT)
+- Arabic & UI typography: [`@fontsource/aref-ruqaa`](https://fontsource.org/fonts/aref-ruqaa), [`@fontsource/rakkas`](https://fontsource.org/fonts/rakkas), [`@fontsource/manrope`](https://fontsource.org/fonts/manrope) (SIL OFL)
+- License: MIT
