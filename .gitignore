@@ -1,21 +1,12 @@
-# Dependencies
 node_modules/
-
-# Playwright output
 playwright-report/
 test-results/
 blob-report/
-
-# Local environment
 .env
 .env.*
 .DS_Store
 Thumbs.db
-
-# Editors
 .vscode/
 .idea/
-
-# Temporary files
 *.log
 *.tmp

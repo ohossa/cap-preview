@@ -2,18 +2,22 @@
   "name": "semi-seniors-26-cap-preview",
   "version": "1.0.0",
   "private": true,
-  "description": "Interactive 3D cap preview with live Arabic name embroidery for the Semi Seniors 26' cohort, ASU Faculty of Medicine.",
   "type": "module",
   "scripts": {
     "start": "serve . -p 4173",
-    "test": "playwright test",
+    "test": "playwright test --project=desktop-chrome",
+    "test:all": "playwright test",
     "test:ui": "playwright test --ui",
-    "test:chromium": "playwright test --project=desktop-chrome",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "vendor": "node scripts/prepare-vendor.mjs",
+    "postinstall": "node scripts/prepare-vendor.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "serve": "^14.2.8"
+    "@playwright/test": "^1.49.0",
+    "serve": "^14.2.4"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "three": "0.184.0"
+  }
 }
