@@ -272,12 +272,18 @@ test.describe("Semi Seniors 26' ASU Medicine Cap Preview", () => {
     await waitForCapReady(page);
 
     await page.evaluate(() => window.__cap?.focusSide("left"));
+    await page.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+    );
     const canvas = page.locator("#stage canvas");
     const blankShot = await canvas.screenshot();
 
     const nameInput = page.locator("#nameInput");
     await nameInput.fill("أحمد");
     await page.waitForTimeout(120);
+    await page.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+    );
 
     const renderedState = await page.evaluate(() => {
       const api = window.__cap!;
@@ -381,11 +387,17 @@ test.describe("Semi Seniors 26' ASU Medicine Cap Preview", () => {
     await waitForCapReady(page);
 
     await page.evaluate(() => window.__cap?.focusSide("left"));
+    await page.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+    );
     const canvas = page.locator("#stage canvas");
     const nameInput = page.locator("#nameInput");
 
     await nameInput.fill("سارة");
     await page.waitForTimeout(100);
+    await page.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+    );
     const withNameShot = await canvas.screenshot();
 
     const visibleBeforeClear = await page.evaluate(() => {
@@ -396,6 +408,9 @@ test.describe("Semi Seniors 26' ASU Medicine Cap Preview", () => {
 
     await nameInput.fill("");
     await page.waitForTimeout(100);
+    await page.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+    );
     const clearedShot = await canvas.screenshot();
 
     const clearedState = await page.evaluate(() => {
