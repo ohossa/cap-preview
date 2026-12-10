@@ -30,15 +30,15 @@ def generate_textures(out_dir: Path):
     N = 1024
     y_idx, x_idx = np.mgrid[0:N, 0:N].astype(np.float32)
 
-    # Diagonal 2/2 twill weave (period = 12 px, seamless over 1024 for crisp non-aliased twill)
-    freq = 2.0 * math.pi / 12.0
+    # Fine 2/2 diagonal twill weave (period = 9 px for crisp non-aliased cotton ribs)
+    freq = 2.0 * math.pi / 9.0
     twill_diag = np.sin((x_idx + y_idx) * freq)
-    twill_cross = 0.30 * np.sin((x_idx - y_idx) * freq * 2.0)
-    warp_thread = 0.20 * np.sin(x_idx * (2.0 * math.pi / 6.0))
-    weft_thread = 0.20 * np.sin(y_idx * (2.0 * math.pi / 6.0))
-    weave_h = 0.60 * twill_diag + 0.18 * twill_cross + 0.11 * warp_thread + 0.11 * weft_thread
+    twill_harm = 0.28 * np.sin((x_idx + y_idx) * freq * 2.0)
+    warp_thread = 0.24 * np.sin(x_idx * (2.0 * math.pi / 4.5))
+    weft_thread = 0.24 * np.sin(y_idx * (2.0 * math.pi / 4.5))
+    weave_h = 0.56 * twill_diag + 0.16 * twill_harm + 0.14 * warp_thread + 0.14 * weft_thread
 
-    # Multi-scale tileable enzyme-wash mottling
+    # Multi-scale tileable enzyme-wash & cotton fiber grain (authentic vintage washed cotton twill)
     def tileable_noise(grid_sz, amp):
         small = rng.normal(0.0, 1.0, (grid_sz, grid_sz)).astype(np.float32)
         img_n = Image.fromarray(((small - small.min()) / (small.max() - small.min() + 1e-6) * 255).astype(np.uint8))
@@ -51,27 +51,26 @@ def generate_textures(out_dir: Path):
         arr = np.asarray(crop, dtype=np.float32) / 255.0 - 0.5
         return arr * amp
 
-    wash_macro = tileable_noise(18, 0.28) + tileable_noise(48, 0.16) + tileable_noise(140, 0.08)
-    slub = rng.normal(0.0, 0.032, (N, N)).astype(np.float32)
+    wash_soft = tileable_noise(12, 0.13) + tileable_noise(42, 0.14) + tileable_noise(128, 0.12)
+    cotton_grain = tileable_noise(280, 0.16) + rng.normal(0.0, 0.055, (N, N)).astype(np.float32)
 
-    # Base washed-navy sRGB matching reference photos (#1e2a42 .. #37496b)
-    base_r, base_g, base_b = 24.0, 33.0, 52.0
-    lum_mod = 1.0 + wash_macro + 0.13 * weave_h + slub
-    # Soft vintage enzyme-wash lift in mottled highlights
-    dust = np.clip(wash_macro * 1.6, 0.0, 0.26)
+    # Calibrated deep washed-navy sRGB matching reference photos (#1d283f .. #384c6f)
+    base_r, base_g, base_b = 21.0, 30.0, 48.0
+    lum_mod = 1.0 + wash_soft + cotton_grain * 0.65 + 0.14 * weave_h
+    dust = np.clip((wash_soft + cotton_grain * 0.50) * 1.5, 0.0, 0.28)
 
-    r_ch = np.clip(base_r * lum_mod + dust * 26.0, 11, 68)
-    g_ch = np.clip(base_g * lum_mod + dust * 32.0, 15, 82)
-    b_ch = np.clip(base_b * lum_mod + dust * 42.0, 24, 110)
+    r_ch = np.clip(base_r * lum_mod + dust * 26.0, 10, 62)
+    g_ch = np.clip(base_g * lum_mod + dust * 33.0, 14, 76)
+    b_ch = np.clip(base_b * lum_mod + dust * 44.0, 22, 102)
 
     albedo_rgb = np.stack([r_ch, g_ch, b_ch], axis=-1).astype(np.uint8)
-    Image.fromarray(albedo_rgb, mode="RGB").save(out_dir / "cap_fabric_albedo.jpg", quality=91)
+    Image.fromarray(albedo_rgb, mode="RGB").save(out_dir / "cap_fabric_albedo.jpg", quality=92)
 
-    # Normal map from twill + micro-slub heightfield
-    height = 0.70 * weave_h + 0.20 * tileable_noise(128, 0.4) + 0.10 * slub
+    # Normal map from crisp 2/2 twill + cotton fiber slub
+    height = 0.72 * weave_h + 0.18 * tileable_noise(180, 0.42) + 0.10 * cotton_grain
     dx = np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)
     dy = np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)
-    strength = 0.85
+    strength = 1.40
     nx = -dx * strength
     ny = dy * strength
     nz = np.ones_like(nx)
@@ -86,27 +85,28 @@ def generate_textures(out_dir: Path):
     ).astype(np.uint8)
     Image.fromarray(norm_rgb, mode="RGB").save(out_dir / "cap_fabric_normal.png", optimize=True)
 
-    # Roughness map (matte cotton twill 0.84..0.94)
-    rough = np.clip(0.89 - 0.035 * weave_h - 0.04 * wash_macro, 0.80, 0.96)
+    # Roughness map (matte enzyme-washed cotton twill 0.85..0.95)
+    rough = np.clip(0.90 - 0.03 * weave_h - 0.035 * wash_soft, 0.82, 0.96)
     Image.fromarray((rough * 255.0).astype(np.uint8), mode="L").save(
         out_dir / "cap_fabric_roughness.jpg", quality=88
     )
 
-    # 2. Front Emblem textures (1536x1024) matching reference/cap-front-emblem.jpg
+    # 2. Front Emblem textures (1536x1024, 3x supersampled -> 4608x3072)
     EW, EH = 1536, 1024
-    SW, SH = EW * 2, EH * 2  # 2x supersampled canvas for crisp vector curves
+    SW, SH = EW * 3, EH * 3
 
     cream_mask_img = Image.new("L", (SW, SH), 0)
     gold_mask_img = Image.new("L", (SW, SH), 0)
     dc = ImageDraw.Draw(cream_mask_img)
     dg = ImageDraw.Draw(gold_mask_img)
 
-    # Load system bold fonts
+    # Load system bold fonts (Rockwell Bold for athletic slab SENIORS/ASU; DIN Alternate Bold for SEMI/26')
     def load_font(candidates, size):
-        for path in candidates:
+        for entry in candidates:
+            path, idx = entry if isinstance(entry, tuple) else (entry, 0)
             if os.path.exists(path):
                 try:
-                    return ImageFont.truetype(path, size)
+                    return ImageFont.truetype(path, size, index=idx)
                 except Exception:
                     pass
         return ImageFont.load_default()
@@ -117,18 +117,17 @@ def generate_textures(out_dir: Path):
         "/System/Library/Fonts/Helvetica.ttc",
     ]
     slab_candidates = [
-        "/System/Library/Fonts/Supplemental/Rockwell.ttc",
-        "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Black.ttf",
+        ("/System/Library/Fonts/Supplemental/Rockwell.ttc", 2),
+        ("/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf", 0),
+        ("/System/Library/Fonts/Supplemental/Arial Black.ttf", 0),
     ]
-    font_semi = load_font(din_candidates, int(0.066 * SH))
-    font_26 = load_font(din_candidates, int(0.072 * SH))
-    font_asu = load_font(din_candidates, int(0.084 * SH))
-    font_seniors = load_font(din_candidates, int(0.188 * SH))
+    font_semi = load_font(din_candidates, int(0.070 * SH))
+    font_26 = load_font(din_candidates, int(0.074 * SH))
+    font_asu = load_font(slab_candidates, int(0.088 * SH))
+    font_seniors = load_font(slab_candidates, int(0.194 * SH))
 
-    # Helper to draw tracked bold text centered at (cx, cy) with slight stitch-bolding
+    # Helper to draw tracked bold text centered at (cx, cy) with satin stitch dilation
     def draw_tracked_text(draw, text, cx, cy, font, tracking_px=4, scale_x=1.0, bold_r=3):
-        # Measure individual glyphs
         advances = []
         bboxes = []
         for ch in text:
@@ -136,10 +135,9 @@ def generate_textures(out_dir: Path):
             bboxes.append(bb)
             advances.append((bb[2] - bb[0]) + tracking_px)
         total_w = sum(advances) - tracking_px
-        # Draw onto temp tight canvas to allow horizontal scaling & bold dilation
-        pad = 40
+        pad = 64
         tmp_w = int(total_w + pad * 2)
-        tmp_h = int(font.size * 1.6 + pad * 2)
+        tmp_h = int(font.size * 1.7 + pad * 2)
         tmp = Image.new("L", (tmp_w, tmp_h), 0)
         td = ImageDraw.Draw(tmp)
         x_cur = pad
@@ -150,35 +148,33 @@ def generate_textures(out_dir: Path):
             tmp = tmp.filter(ImageFilter.MaxFilter(bold_r * 2 + 1))
         if abs(scale_x - 1.0) > 0.01:
             tmp = tmp.resize((max(1, int(tmp_w * scale_x)), tmp_h), Image.Resampling.BICUBIC)
-        # Paste centered by ink bbox
         nz_bb = tmp.getbbox()
         if nz_bb:
             crop = tmp.crop(nz_bb)
             px = int(cx - crop.width / 2)
             py = int(cy - crop.height / 2)
-            # Composite max
             target = draw._image
             region = target.crop((px, py, px + crop.width, py + crop.height))
             merged = Image.fromarray(np.maximum(np.asarray(region), np.asarray(crop)))
             target.paste(merged, (px, py))
 
-    # Draw crisp SENIORS matching reference
-    draw_tracked_text(dc, "SENIORS", 0.502 * SW, 0.482 * SH, font_seniors, tracking_px=15, scale_x=1.08, bold_r=5)
+    # SENIORS: bold athletic slab-serif centered across emblem
+    draw_tracked_text(dc, "SENIORS", 0.502 * SW, 0.486 * SH, font_seniors, tracking_px=10, scale_x=0.93, bold_r=6)
 
-    # SEMI sits cleanly inside upper-left of orbit (below upper orbit line)
-    draw_tracked_text(dc, "SEMI", 0.308 * SW, 0.342 * SH, font_semi, tracking_px=7, scale_x=1.04, bold_r=2)
-    draw_tracked_text(dc, "26'", 0.534 * SW, 0.602 * SH, font_26, tracking_px=4, scale_x=1.02, bold_r=2)
-    draw_tracked_text(dc, "ASU", 0.492 * SW, 0.728 * SH, font_asu, tracking_px=10, scale_x=1.06, bold_r=3)
+    # SEMI tucked cleanly inside upper-left orbit arc
+    draw_tracked_text(dc, "SEMI", 0.318 * SW, 0.348 * SH, font_semi, tracking_px=12, scale_x=1.05, bold_r=3)
+    draw_tracked_text(dc, "26'", 0.530 * SW, 0.608 * SH, font_26, tracking_px=6, scale_x=1.02, bold_r=3)
+    draw_tracked_text(dc, "ASU", 0.490 * SW, 0.742 * SH, font_asu, tracking_px=12, scale_x=0.96, bold_r=4)
 
-    # Horizontal bars flanking 26'
-    bar_h = int(0.0085 * SH)
+    # Crisp horizontal bars flanking 26'
+    bar_h = int(0.0095 * SH)
     dc.rounded_rectangle(
-        [int(0.402 * SW), int(0.602 * SH - bar_h / 2), int(0.472 * SW), int(0.602 * SH + bar_h / 2)],
+        [int(0.398 * SW), int(0.608 * SH - bar_h / 2), int(0.466 * SW), int(0.608 * SH + bar_h / 2)],
         radius=bar_h // 2,
         fill=255,
     )
     dc.rounded_rectangle(
-        [int(0.592 * SW), int(0.602 * SH - bar_h / 2), int(0.662 * SW), int(0.602 * SH + bar_h / 2)],
+        [int(0.592 * SW), int(0.608 * SH - bar_h / 2), int(0.660 * SW), int(0.608 * SH + bar_h / 2)],
         radius=bar_h // 2,
         fill=255,
     )
@@ -193,7 +189,7 @@ def generate_textures(out_dir: Path):
             draw.ellipse([px - r, py - r, px + r, py + r], fill=fill)
 
     # Helper for cubic Bezier curve
-    def cubic_bezier(p0, p1, p2, p3, steps=80):
+    def cubic_bezier(p0, p1, p2, p3, steps=96):
         pts = []
         for i in range(steps + 1):
             t = i / steps
@@ -203,8 +199,8 @@ def generate_textures(out_dir: Path):
             pts.append((x * SW, y * SH))
         return pts
 
-    # Two tilted interlocking oval orbit lines (#c8b486)
-    def ellipse_pts(cx, cy, rx, ry, tilt_deg, steps=220):
+    # Two tilted interlocking oval orbit lines (#d1bd8e)
+    def ellipse_pts(cx, cy, rx, ry, tilt_deg, steps=260):
         ang = math.radians(tilt_deg)
         ca, sa = math.cos(ang), math.sin(ang)
         pts = []
@@ -217,45 +213,39 @@ def generate_textures(out_dir: Path):
             pts.append((gx * SW, gy * SH))
         return pts
 
-    orbit_w = 0.0082 * SH
-    # Orbit 1: flatter, sweeping cleanly ABOVE SEMI & below 26'
-    pts_o1 = ellipse_pts(0.505, 0.475, 0.376, 0.188, 13.5)
-    # Orbit 2: slightly steeper/offset, interlocking cleanly above SEMI & through lower-right stars
-    pts_o2 = ellipse_pts(0.494, 0.492, 0.362, 0.172, 20.5)
+    orbit_w = 0.0092 * SH
+    pts_o1 = ellipse_pts(0.506, 0.478, 0.376, 0.190, 14.0)
+    pts_o2 = ellipse_pts(0.494, 0.496, 0.362, 0.174, 21.0)
     draw_thick_curve(dg, pts_o1, orbit_w)
     draw_thick_curve(dg, pts_o2, orbit_w)
 
-    # Stethoscope in upper-right (above ORS)
-    steth_w = 0.0115 * SH
-    # Left binaural arm (gold) + cream ear-tip
+    # Stethoscope in upper-right above ORS
+    steth_w = 0.0124 * SH
     arm_l = cubic_bezier((0.662, 0.118), (0.616, 0.162), (0.606, 0.228), (0.670, 0.248))
     draw_thick_curve(dg, arm_l, steth_w)
-    tip_l = cubic_bezier((0.673, 0.110), (0.665, 0.114), (0.659, 0.120), (0.651, 0.129), steps=20)
+    tip_l = cubic_bezier((0.673, 0.110), (0.665, 0.114), (0.659, 0.120), (0.651, 0.129), steps=24)
     draw_thick_curve(dc, tip_l, steth_w * 1.25)
 
-    # Right binaural arm (gold base + cream inner highlight on upper arm matching reference)
     arm_r = cubic_bezier((0.750, 0.174), (0.766, 0.220), (0.733, 0.254), (0.670, 0.248))
     draw_thick_curve(dg, arm_r, steth_w)
-    tip_r = cubic_bezier((0.736, 0.162), (0.750, 0.172), (0.756, 0.191), (0.740, 0.216), steps=24)
+    tip_r = cubic_bezier((0.736, 0.162), (0.750, 0.172), (0.756, 0.191), (0.740, 0.216), steps=28)
     draw_thick_curve(dc, tip_r, steth_w * 0.95)
 
-    # Stethoscope flexible tubing (S-curve down-left then sweeping right to chestpiece)
     tube_1 = cubic_bezier((0.658, 0.248), (0.610, 0.288), (0.610, 0.352), (0.668, 0.342))
     tube_2 = cubic_bezier((0.668, 0.342), (0.720, 0.332), (0.766, 0.262), (0.803, 0.292))
     tube_3 = cubic_bezier((0.803, 0.292), (0.820, 0.307), (0.816, 0.327), (0.802, 0.339))
-    draw_thick_curve(dg, tube_1, steth_w * 0.95)
-    draw_thick_curve(dg, tube_2, steth_w * 0.95)
-    draw_thick_curve(dg, tube_3, steth_w * 0.90)
+    draw_thick_curve(dg, tube_1, steth_w * 0.96)
+    draw_thick_curve(dg, tube_2, steth_w * 0.96)
+    draw_thick_curve(dg, tube_3, steth_w * 0.92)
 
-    # Stethoscope chestpiece diaphragm (gold outer ring + bright cream center)
     cx_d, cy_d = 0.800 * SW, 0.342 * SH
-    r_outer = 0.025 * SH
-    r_inner = 0.019 * SH
+    r_outer = 0.026 * SH
+    r_inner = 0.0195 * SH
     dg.ellipse([cx_d - r_outer, cy_d - r_outer, cx_d + r_outer, cy_d + r_outer], fill=255)
     dc.ellipse([cx_d - r_inner, cy_d - r_inner, cx_d + r_inner, cy_d + r_inner], fill=255)
 
-    # 4-point sparkle stars (warm champagne gold-cream)
-    def draw_star(draw, cx, cy, rx, ry, inner_ratio=0.22, rot_deg=0.0):
+    # Concave-edged 4-point sparkle stars (warm champagne gold-cream)
+    def draw_star(draw, cx, cy, rx, ry, inner_ratio=0.20, rot_deg=0.0):
         ang = math.radians(rot_deg)
         ca, sa = math.cos(ang), math.sin(ang)
         pts = []
@@ -272,17 +262,14 @@ def generate_textures(out_dir: Path):
             pts.append((gx, gy))
         draw.polygon(pts, fill=255)
 
-    # Upper-left star above SEMI
-    draw_star(dg, 0.268, 0.195, 0.024 * SW, 0.036 * SH, inner_ratio=0.22, rot_deg=0.0)
-    # Left orbit star left of SEMI
-    draw_star(dg, 0.198, 0.338, 0.030 * SW, 0.056 * SH, inner_ratio=0.18, rot_deg=0.0)
-    # Lower-right 3-star cluster (+ tiny sparkle)
-    draw_star(dg, 0.700, 0.688, 0.034 * SW, 0.062 * SH, inner_ratio=0.18, rot_deg=-10.0)
-    draw_star(dg, 0.654, 0.758, 0.020 * SW, 0.036 * SH, inner_ratio=0.20, rot_deg=-5.0)
-    draw_star(dg, 0.822, 0.698, 0.017 * SW, 0.028 * SH, inner_ratio=0.22, rot_deg=5.0)
-    draw_star(dg, 0.742, 0.648, 0.008 * SW, 0.012 * SH, inner_ratio=0.28, rot_deg=0.0)
+    draw_star(dg, 0.268, 0.195, 0.025 * SW, 0.038 * SH, inner_ratio=0.20, rot_deg=0.0)
+    draw_star(dg, 0.198, 0.338, 0.031 * SW, 0.058 * SH, inner_ratio=0.17, rot_deg=0.0)
+    draw_star(dg, 0.700, 0.692, 0.036 * SW, 0.065 * SH, inner_ratio=0.17, rot_deg=-10.0)
+    draw_star(dg, 0.654, 0.764, 0.021 * SW, 0.038 * SH, inner_ratio=0.19, rot_deg=-5.0)
+    draw_star(dg, 0.822, 0.700, 0.018 * SW, 0.030 * SH, inner_ratio=0.20, rot_deg=5.0)
+    draw_star(dg, 0.742, 0.652, 0.009 * SW, 0.013 * SH, inner_ratio=0.26, rot_deg=0.0)
 
-    # Downsample masks smoothly to 1536x1024
+    # Downsample masks smoothly to 2048x1365
     cream_mask = np.asarray(
         cream_mask_img.resize((EW, EH), Image.Resampling.LANCZOS), dtype=np.float32
     ) / 255.0
@@ -290,14 +277,13 @@ def generate_textures(out_dir: Path):
         gold_mask_img.resize((EW, EH), Image.Resampling.LANCZOS), dtype=np.float32
     ) / 255.0
 
-    # Cream sits on top where both overlap (e.g. chestpiece center over gold ring, ear-tips over arms)
     gold_eff = np.clip(gold_mask * (1.0 - cream_mask), 0.0, 1.0)
     total_alpha = np.clip(cream_mask + gold_eff, 0.0, 1.0)
 
-    # Satin-stitch directional striations (micro thread relief + sheen)
+    # Satin-stitch directional striations
     ey_i, ex_i = np.mgrid[0:EH, 0:EW].astype(np.float32)
-    stitch_cream = np.sin(ey_i * (2.0 * math.pi / 3.4) + 0.35 * np.sin(ex_i * 0.15))
-    stitch_gold = np.sin((ex_i * 0.7 + ey_i * 0.7) * (2.0 * math.pi / 3.2))
+    stitch_cream = np.sin(ey_i * (2.0 * math.pi / 3.8) + 0.35 * np.sin(ex_i * 0.14))
+    stitch_gold = np.sin((ex_i * 0.72 + ey_i * 0.70) * (2.0 * math.pi / 3.6))
     stitch_tex = cream_mask * stitch_cream + gold_eff * stitch_gold
 
     # Build RGB colors:
@@ -568,17 +554,17 @@ def build_cap_in_blender():
             return mat
 
         # 1. Cap_Fabric
-        mat_fabric = make_twill_material("Cap_Fabric", roughness_bias=0.0, uv_scale=3.4)
+        mat_fabric = make_twill_material("Cap_Fabric", roughness_bias=0.0, uv_scale=1.0)
 
         # 2. Cap_Brim
-        mat_brim = make_twill_material("Cap_Brim", roughness_bias=-0.03, uv_scale=3.2, tint=(0.98, 0.98, 1.0))
+        mat_brim = make_twill_material("Cap_Brim", roughness_bias=-0.03, uv_scale=1.0, tint=(0.98, 0.98, 1.0))
 
-        # 3. Stitch_Thread (heavy dark indigo/navy thread with satin sheen)
+        # 3. Stitch_Thread (heavy dark indigo/navy thread tucked subtly into fabric)
         mat_stitch = bpy.data.materials.new("Stitch_Thread")
         bsdf_st = mat_stitch.node_tree.nodes["Principled BSDF"]
-        bsdf_st.inputs["Base Color"].default_value = (0.042, 0.062, 0.118, 1.0)
-        bsdf_st.inputs["Roughness"].default_value = 0.56
-        bsdf_st.inputs["Specular IOR Level"].default_value = 0.35
+        bsdf_st.inputs["Base Color"].default_value = (0.015, 0.023, 0.048, 1.0)
+        bsdf_st.inputs["Roughness"].default_value = 0.62
+        bsdf_st.inputs["Specular IOR Level"].default_value = 0.30
 
         # 4. Emblem_Embroidery (two-tone satin embroidery with relief normal map)
         mat_emblem = bpy.data.materials.new("Emblem_Embroidery")
@@ -603,16 +589,18 @@ def build_cap_in_blender():
         tex_en.image = img_emb_nrm
         nt_e.links.new(tc_e.outputs["UV"], tex_en.inputs["Vector"])
         nrm_e = nt_e.nodes.new("ShaderNodeNormalMap")
-        nrm_e.inputs["Strength"].default_value = 0.75
+        nrm_e.inputs["Strength"].default_value = 0.95
         nt_e.links.new(tex_en.outputs["Color"], nrm_e.inputs["Color"])
         nt_e.links.new(nrm_e.outputs["Normal"], bsdf_e.inputs["Normal"])
 
+        mat_emblem.use_backface_culling = True
         mat_emblem.blend_method = "CLIP" if hasattr(mat_emblem, "blend_method") else "HASHED"
         if hasattr(mat_emblem, "alpha_threshold"):
             mat_emblem.alpha_threshold = 0.35
 
         # 5. Name_Embroidery (transparent BLEND, RGB [1,1,1], Alpha 0.0)
         mat_name = bpy.data.materials.new("Name_Embroidery")
+        mat_name.use_backface_culling = True
         bsdf_n = mat_name.node_tree.nodes["Principled BSDF"]
         bsdf_n.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
         bsdf_n.inputs["Alpha"].default_value = 0.0
@@ -654,8 +642,9 @@ def build_cap_in_blender():
         N_THETA = 180
         N_PHI = 46
         crown_verts = [[None] * N_THETA for _ in range(N_PHI + 1)]
-        crown_uvs = [[None] * N_THETA for _ in range(N_PHI + 1)]
         crown_aos = [[1.0] * N_THETA for _ in range(N_PHI + 1)]
+
+        EYELET_THETAS_AO = [k * math.pi / 3.0 + math.pi / 6.0 for k in range(6)]
 
         for j in range(N_PHI + 1):
             t_phi = j / N_PHI
@@ -664,31 +653,54 @@ def build_cap_in_blender():
                 phi_min = keyhole_phi_limit(theta)
                 phi = phi_min + t_phi * (0.5 * math.pi - phi_min)
                 p_gl, _, ao = crown_point_and_meta(theta, phi)
+                # Subtle AO darkening directly inside eyelet holes
+                for e_th in EYELET_THETAS_AO:
+                    d_th = angle_diff(theta, e_th)
+                    d_ph = phi - 0.66
+                    if abs(d_th) < 0.05 and abs(d_ph) < 0.05:
+                        dist2 = (d_th * 0.075) ** 2 + (d_ph * 0.095) ** 2
+                        ao *= 1.0 - 0.45 * math.exp(-dist2 / (0.0022 ** 2))
                 v = bm_crown.verts.new(to_bl(p_gl.x, p_gl.y, p_gl.z))
                 crown_verts[j][i] = v
-                # Planar-cylindrical UVs for uniform cotton twill grain
-                u = (p_gl.x * 4.5 + 0.5 * math.sin(theta)) * 0.6 + theta / (2.0 * math.pi)
-                v_uv = phi / (0.5 * math.pi)
-                crown_uvs[j][i] = (u, v_uv)
                 crown_aos[j][i] = ao
+
+        def panel_uv(theta, phi, panel_idx):
+            # Isometric per-panel arc-length UVs so cotton twill grain never stretches on sides
+            theta_c = (panel_idx + 0.5) * (math.pi / 3.0)
+            r_horiz = math.cos(phi) ** 0.78
+            r_local = math.hypot(RX * math.cos(theta), RZ * math.sin(theta))
+            s_theta = angle_diff(theta, theta_c) * r_horiz * r_local
+            s_phi = phi * 0.135
+            scale = 6.2
+            return (s_theta * scale + 0.5 + panel_idx * 0.37, s_phi * scale + panel_idx * 0.23)
 
         for j in range(N_PHI):
             for i in range(N_THETA):
                 inext = (i + 1) % N_THETA
+                panel_idx = (i * 6) // N_THETA
+                th0 = 2.0 * math.pi * i / N_THETA
+                th1 = 2.0 * math.pi * (i + 1) / N_THETA
+                phi0 = keyhole_phi_limit(th0) + (j / N_PHI) * (0.5 * math.pi - keyhole_phi_limit(th0))
+                phi1 = keyhole_phi_limit(th1) + (j / N_PHI) * (0.5 * math.pi - keyhole_phi_limit(th1))
+                phi0_n = keyhole_phi_limit(th0) + ((j + 1) / N_PHI) * (0.5 * math.pi - keyhole_phi_limit(th0))
+                phi1_n = keyhole_phi_limit(th1) + ((j + 1) / N_PHI) * (0.5 * math.pi - keyhole_phi_limit(th1))
+
                 v00 = crown_verts[j][i]
                 v10 = crown_verts[j][inext]
                 v11 = crown_verts[j + 1][inext]
                 v01 = crown_verts[j + 1][i]
-                # Outward winding in Blender: (v00, v10, v11, v01)
                 if j == N_PHI - 1:
-                    # Merge apex ring cleanly into triangles around single apex or small cap
                     f = bm_crown.faces.new((v00, v10, v01))
-                    uvs = (crown_uvs[j][i], crown_uvs[j][inext], crown_uvs[j + 1][i])
+                    uvs = (panel_uv(th0, phi0, panel_idx), panel_uv(th1, phi1, panel_idx), panel_uv(th0, phi0_n, panel_idx))
                     aos = (crown_aos[j][i], crown_aos[j][inext], crown_aos[j + 1][i])
                 else:
                     f = bm_crown.faces.new((v00, v10, v11, v01))
-                    uvs = (crown_uvs[j][i], crown_uvs[j][inext], crown_uvs[j + 1][inext], crown_aos[j + 1][i])
-                    uvs = (crown_uvs[j][i], crown_uvs[j][inext], crown_uvs[j + 1][inext], crown_uvs[j + 1][i])
+                    uvs = (
+                        panel_uv(th0, phi0, panel_idx),
+                        panel_uv(th1, phi1, panel_idx),
+                        panel_uv(th1, phi1_n, panel_idx),
+                        panel_uv(th0, phi0_n, panel_idx),
+                    )
                     aos = (crown_aos[j][i], crown_aos[j][inext], crown_aos[j + 1][inext], crown_aos[j + 1][i])
                 for loop, uv_val, ao_val in zip(f.loops, uvs, aos):
                     loop[uv_c].uv = uv_val
@@ -718,7 +730,7 @@ def build_cap_in_blender():
             f2 = bm_crown.faces.new((mid_ring[inext], mid_ring[i], inner_ring[i], inner_ring[inext]))
             for f, ao_v in ((f1, 0.85), (f2, 0.62)):
                 for idx_l, loop in enumerate(f.loops):
-                    loop[uv_c].uv = (i / N_THETA, 0.05 * idx_l)
+                    loop[uv_c].uv = (i / N_THETA * 8.0, 0.10 * idx_l)
                     loop[col_c] = (ao_v, ao_v, ao_v, 1.0)
 
         bmesh.ops.recalc_face_normals(bm_crown, faces=bm_crown.faces)
@@ -739,29 +751,35 @@ def build_cap_in_blender():
             Returns (pos_top, wash_ao)
             """
             theta = u_th * TH_BRIM_MAX
-            p_root, _, _ = crown_point_and_meta(theta, 0.02)
+            p_crown_raw, _, _ = crown_point_and_meta(theta, 0.02)
 
-            # Smooth crescent projection: 0.0725m at center, tapering smoothly to 0 at temple tips (|u_th|=1)
+            # Smooth C2 crown baseline without +/-60 deg seam dents so brim outer curve never notches
+            r_h0 = math.cos(0.02) ** 0.78
+            y0_smooth = H_CROWN * (math.sin(0.02) ** 0.88) + 0.0012
+            x0_smooth = RX * r_h0 * math.sin(theta)
+            z0_smooth = RZ * r_h0 * math.cos(theta)
+            seam_blend = (1.0 - s) ** 2.5
+
+            # Smooth crescent projection: 0.072m at center, tapering smoothly to 0 at temple tips
             cos_u = max(0.0, math.cos(u_th * math.pi * 0.5))
-            sin_u = math.sin(abs(u_th) * math.pi * 0.5)
-            proj_len = 0.0725 * (cos_u ** 0.78)
+            proj_len = 0.0720 * (cos_u ** 0.82)
 
-            # Tuck s=0 cleanly into crown base; gentle outward flare around curved shoulders
-            s_in = -0.035 * (1.0 - s) * cos_u
-            flare = 0.017 * math.sin(theta) * (cos_u ** 0.35) * s
-            x = p_root.x * (1.0 - 0.012 * (1.0 - s)) + flare
-            z = p_root.z * (1.0 - 0.012 * (1.0 - s)) + proj_len * (0.98 * math.cos(theta * 0.45)) * (s + s_in)
+            s_in = -0.032 * (1.0 - s) * cos_u
+            flare = 0.0175 * math.sin(theta) * (cos_u ** 0.62) * s
+            x_base = p_crown_raw.x * seam_blend + x0_smooth * (1.0 - seam_blend)
+            z_base = p_crown_raw.z * seam_blend + z0_smooth * (1.0 - seam_blend)
+            y_base = (p_crown_raw.y + 0.0012) * seam_blend + y0_smooth * (1.0 - seam_blend)
 
-            # Pre-curved dad-cap visor drop:
-            # Flush with crown rim along s=0 AND at temple tips (|u_th|=1 -> cos_u=0),
-            # dropping ~0.026m smoothly along curved lateral shoulders as visor projects forward.
-            y_root = p_root.y + 0.0012
-            edge_drop = -0.035 * (sin_u ** 1.35) * (cos_u ** 0.45) * (s ** 0.85)
-            tip_drop = -0.0110 * (s ** 1.25) * (cos_u ** 0.70)
-            y = y_root + edge_drop + tip_drop
+            x = x_base * (1.0 - 0.010 * (1.0 - s)) + flare
+            z = z_base * (1.0 - 0.010 * (1.0 - s)) + proj_len * (0.98 * math.cos(theta * 0.45)) * (s + s_in)
 
-            # Subtle washed-navy edge fade near outer perimeter
-            ao = 0.87 + 0.13 * (s ** 2.6) * (0.4 + 0.6 * cos_u)
+            # True monotonic cylindrical dad-cap visor arch (no center W-dip, smooth temple taper):
+            # highest at center (x=0), curving smoothly downward ~0.022m along shoulders
+            # and sweeping cleanly back into the crown seam at temple tips (|u_th|=1)
+            arch_drop = -(0.0045 + 0.056 * (u_th ** 2)) * (cos_u ** 0.60) * (s ** 0.92)
+            y = y_base + arch_drop
+
+            ao = 0.88 + 0.12 * (s ** 2.6) * (0.4 + 0.6 * cos_u)
             return Vector((x, y, z)), min(1.0, ao)
 
         def build_brim_grids():
@@ -893,7 +911,7 @@ def build_cap_in_blender():
             for k in range(N_ARC):
                 f = bm_bedge.faces.new((ring_verts[idx][k], ring_verts[idx + 1][k], ring_verts[idx + 1][k + 1], ring_verts[idx][k + 1]))
                 for loop in f.loops:
-                    loop[uv_be].uv = (idx / len(ring_verts), k / N_ARC)
+                    loop[uv_be].uv = (idx / len(ring_verts) * 5.5, k / N_ARC * 0.25)
                     loop[col_be] = (0.98, 0.98, 1.0, 1.0)
         bmesh.ops.recalc_face_normals(bm_bedge, faces=bm_bedge.faces)
         create_mesh_obj("BrimEdge", bm_bedge, mat_brim, smooth=True)
@@ -985,7 +1003,7 @@ def build_cap_in_blender():
             phi_start = max(0.02, keyhole_phi_limit(s_theta) + 0.02)
             phi_end = 0.5 * math.pi - 0.085
             for side_sign in (-1.0, 1.0):
-                n_dashes = 38
+                n_dashes = 44
                 for k in range(n_dashes):
                     phi0 = phi_start + (k / n_dashes) * (phi_end - phi_start)
                     phi1 = phi_start + ((k + 0.66) / n_dashes) * (phi_end - phi_start)
@@ -994,10 +1012,10 @@ def build_cap_in_blender():
                     p0, _, _ = crown_point_and_meta(s_theta + d_th, phi0)
                     p1, _, _ = crown_point_and_meta(s_theta + d_th, phi1)
                     n0 = crown_normal_gltf(s_theta + d_th, 0.5 * (phi0 + phi1))
-                    add_stitch_dash(bm_seams, p0 + n0 * 0.00025, p1 + n0 * 0.00025, n0, radius=0.00042)
+                    add_stitch_dash(bm_seams, p0 + n0 * 0.00010, p1 + n0 * 0.00010, n0, radius=0.00032)
 
         # Lower crown rim / sweatband topstitch (above base edge, skipping keyhole)
-        n_rim_dashes = 92
+        n_rim_dashes = 96
         for k in range(n_rim_dashes):
             th0 = 2.0 * math.pi * k / n_rim_dashes
             th1 = 2.0 * math.pi * (k + 0.65) / n_rim_dashes
@@ -1008,10 +1026,10 @@ def build_cap_in_blender():
                 p0, _, _ = crown_point_and_meta(th0, phi_row)
                 p1, _, _ = crown_point_and_meta(th1, phi_row)
                 n0 = crown_normal_gltf(th_mid, phi_row)
-                add_stitch_dash(bm_seams, p0 + n0 * 0.00025, p1 + n0 * 0.00025, n0, radius=0.00040)
+                add_stitch_dash(bm_seams, p0 + n0 * 0.00010, p1 + n0 * 0.00010, n0, radius=0.00030)
 
         # Keyhole border stitch dashes
-        n_kh_dashes = 22
+        n_kh_dashes = 24
         for k in range(n_kh_dashes):
             th0 = math.pi - 0.30 + (k / n_kh_dashes) * 0.60
             th1 = math.pi - 0.30 + ((k + 0.65) / n_kh_dashes) * 0.60
@@ -1020,7 +1038,7 @@ def build_cap_in_blender():
             p0, _, _ = crown_point_and_meta(th0, phi0)
             p1, _, _ = crown_point_and_meta(th1, phi1)
             n0 = crown_normal_gltf(0.5 * (th0 + th1), 0.5 * (phi0 + phi1))
-            add_stitch_dash(bm_seams, p0 + n0 * 0.00025, p1 + n0 * 0.00025, n0, radius=0.00040)
+            add_stitch_dash(bm_seams, p0 + n0 * 0.00010, p1 + n0 * 0.00010, n0, radius=0.00030)
 
         bmesh.ops.recalc_face_normals(bm_seams, faces=bm_seams.faces)
         create_mesh_obj("PanelSeams", bm_seams, mat_stitch, smooth=True)
@@ -1031,7 +1049,7 @@ def build_cap_in_blender():
         bm_bstitch = bmesh.new()
         brim_rows_s = [0.40, 0.56, 0.72, 0.88]
         for s_row in brim_rows_s:
-            n_dashes = 54
+            n_dashes = 60
             for k in range(n_dashes):
                 u0 = -0.90 + (k / n_dashes) * 1.80
                 u1 = -0.90 + ((k + 0.65) / n_dashes) * 1.80
@@ -1044,7 +1062,7 @@ def build_cap_in_blender():
                 if n_up.y < 0:
                     n_up = -n_up
                 n_up.normalize()
-                add_stitch_dash(bm_bstitch, p0 + n_up * 0.00022, p1 + n_up * 0.00022, n_up, radius=0.00040)
+                add_stitch_dash(bm_bstitch, p0 + n_up * 0.00010, p1 + n_up * 0.00010, n_up, radius=0.00030)
 
         bmesh.ops.recalc_face_normals(bm_bstitch, faces=bm_bstitch.faces)
         create_mesh_obj("BrimStitching", bm_bstitch, mat_stitch, smooth=True)
@@ -1055,8 +1073,8 @@ def build_cap_in_blender():
         bm_eyelets = bmesh.new()
         EYELET_THETAS = [k * math.pi / 3.0 + math.pi / 6.0 for k in range(6)]
         EYELET_PHI = 0.66
-        R_EYE_MAJ = 0.0023  # ring centerline radius -> outer diameter ~ 0.0060m
-        R_EYE_MIN = 0.00075
+        R_EYE_MAJ = 0.0022  # ring centerline radius -> outer diameter ~ 0.0056m
+        R_EYE_MIN = 0.00060
 
         for e_th in EYELET_THETAS:
             center_gl, _, _ = crown_point_and_meta(e_th, EYELET_PHI)
@@ -1099,8 +1117,8 @@ def build_cap_in_blender():
         # -------------------------------------------------------------------
         bm_emb = bmesh.new()
         uv_emb = bm_emb.loops.layers.uv.new("UVMap")
-        NE_U = 96
-        NE_V = 66
+        NE_U = 104
+        NE_V = 70
         TH_EMB_MAX = math.radians(38.0)  # spans -38..+38 deg (~11.8cm wide across front)
         PHI_EMB_MIN = 0.09
         PHI_EMB_MAX = 0.80
@@ -1126,8 +1144,8 @@ def build_cap_in_blender():
                 col = int(np.clip(u_norm * (eh_w - 1), 0, eh_w - 1))
                 h_val = float(emblem_height[row, col])
 
-                # Offset 0.45mm clear of crown + up to 0.85mm physical stitch relief
-                p_off = p_gl + n_gl * (0.00045 + 0.00085 * h_val)
+                # Offset 0.48mm clear of crown + up to 0.95mm physical stitch relief
+                p_off = p_gl + n_gl * (0.00048 + 0.00095 * h_val)
                 emb_verts[j][i] = bm_emb.verts.new(to_bl(p_off.x, p_off.y, p_off.z))
                 # Blender UV (0,0) = bottom-left -> glTF flips V -> image top at v_norm=1
                 emb_uvs[j][i] = (u_norm, v_norm)
@@ -1151,13 +1169,12 @@ def build_cap_in_blender():
         # -------------------------------------------------------------------
         bm_name = bmesh.new()
         uv_name = bm_name.loops.layers.uv.new("UVMap")
-        NN_U = 40
-        NN_V = 16
+        NN_U = 48
+        NN_V = 20
 
-        # Target exact bounds:
-        # Z span = 0.090m (-0.045..+0.045), Y span = 0.030m (0.022..0.052)
+        # Z span = 0.090m (-0.045..+0.045), Y span = 0.034m (0.020..0.054)
         Z_MIN, Z_MAX = -0.045, 0.045
-        Y_MIN, Y_MAX = 0.022, 0.052
+        Y_MIN, Y_MAX = 0.020, 0.054
 
         # Solve (theta, phi) on +X side panel so vertex positions hit exact Z & Y cleanly
         # while conforming tightly to the crown curvature at ~1.1mm offset
@@ -1260,7 +1277,7 @@ def build_cap_in_blender():
                 for f, ao in ((f_out, 0.92), (f_in, 0.72)):
                     coords = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)) if f is f_out else ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))
                     for loop, (ci, cj) in zip(f.loops, coords):
-                        loop[uv_st].uv = (ci / N_SU * 0.45, cj / N_SV * 0.14)
+                        loop[uv_st].uv = (ci / N_SU * 0.90, cj / N_SV * 0.28)
                         loop[col_st] = (ao, ao, ao, 1.0)
         for i in range(N_SU):
             f_top = bm_strap.faces.new((front_grid[N_SV][i], front_grid[N_SV][i + 1], back_grid[N_SV][i + 1], back_grid[N_SV][i]))

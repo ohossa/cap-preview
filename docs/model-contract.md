@@ -12,8 +12,8 @@
 | Units | Metres (`1.0` unit = `1.0 m`) | Metres |
 | Axes | `+Y` up, `+Z` front, `+X` wearer's left | `+Y` up, `+Z` front, `+X` left |
 | Root Node | `Cap_Root` | `Cap_Root` |
-| File Size | `< 10 MB` max (`< 6 MB` preferred) | `4,405,636 bytes` (`4.20 MB`) |
-| Total Triangles | `40,000 <= triangles <= 75,000` | `61,828` |
+| File Size | `< 10 MB` max (`< 6 MB` preferred) | `5,655,592 bytes` (`5.39 MB`) |
+| Total Triangles | `40,000 <= triangles <= 75,000` | `66,476` |
 
 ---
 
@@ -25,8 +25,8 @@
   - Height (`Y`, excluding button): `0.1030 m` (`0.088–0.118 m`)
   - Base rim sits near `Y = 0.000 m`.
 - **Brim**:
-  - Width (`X`): `0.1863 m` (`0.168–0.202 m`)
-  - Forward projection (`+Z` beyond front crown): `0.0709 m` (`0.058–0.085 m`)
+  - Width (`X`): `0.1800 m` (`0.168–0.202 m`)
+  - Forward projection (`+Z` beyond front crown): `0.0703 m` (`0.058–0.085 m`)
   - Downward curvature: outer lateral edges drop `~0.025 m` below the brim midline arch (`> 0.015 m` required).
 - **Button**: `~0.018 m` diameter, `~0.006 m` height at crown apex.
 - **Eyelets**: 6 stitched circular rings (`~0.006 m` outer diameter), one per panel at `30°, 90°, 150°, 210°, 270°, 330°`.
@@ -42,11 +42,11 @@
 | `BrimUnder` | Underside of curved visor | `Cap_Brim` | 3,648 |
 | `BrimEdge` | Continuous rolled fabric perimeter binding | `Cap_Brim` | 912 |
 | `Button` | Crown apex covered button | `Cap_Fabric` | 544 |
-| `PanelSeams` | Twin-row topstitching on 6 seams, sweatband & keyhole | `Stitch_Thread` | 12,880 |
-| `BrimStitching` | 4 concentric topstitch rows on visor | `Stitch_Thread` | 4,320 |
+| `PanelSeams` | Twin-row topstitching on 6 seams, sweatband & keyhole | `Stitch_Thread` | 14,520 |
+| `BrimStitching` | 4 concentric topstitch rows on visor | `Stitch_Thread` | 4,800 |
 | `Eyelets` | 6 embroidered upper-panel eyelets | `Stitch_Thread` | 2,880 |
-| `FrontEmblem` | Curved relief front embroidery (`SEMI / SENIORS / 26' / ASU`, orbits, stethoscope, stars) | `Emblem_Embroidery` | 12,672 |
-| `NameArea` | Curved `+X` side patch for runtime Arabic embroidery | `Name_Embroidery` | 1,280 |
+| `FrontEmblem` | Curved relief front embroidery (`SEMI / SENIORS / 26' / ASU`, orbits, stethoscope, stars) | `Emblem_Embroidery` | 14,560 |
+| `NameArea` | Curved `+X` side patch for runtime Arabic embroidery | `Name_Embroidery` | 1,920 |
 | `Strap` | Rear adjustable woven fabric strap | `Cap_Fabric` | 1,296 |
 | `Buckle` | Brushed antique-brass rear clasp/slider | `Buckle_Metal` | 648 |
 
@@ -54,21 +54,21 @@
 
 ## 4. Required Materials (6 Named Materials)
 
-1. **`Cap_Fabric`**: Washed dark-navy 2/2 diagonal cotton twill (`1024x1024` albedo JPEG, normal PNG, roughness JPEG, multiplied by subtle seam-valley/ridge vertex colors).
+1. **`Cap_Fabric`**: Washed dark-navy 2/2 diagonal cotton twill (`1024x1024` albedo JPEG, normal PNG, roughness JPEG, per-panel isometric arc-length UVs, multiplied by subtle seam-valley/ridge vertex colors).
 2. **`Cap_Brim`**: Matched washed dark-navy cotton twill with slightly tighter sheen/roughness profile.
-3. **`Stitch_Thread`**: Heavy-gauge dark indigo/navy thread (`roughness ~0.56`).
-4. **`Emblem_Embroidery`**: Two-tone raised satin embroidery (`1536x1024` RGBA albedo PNG with color-bleed padding, directional satin-stitch normal PNG, roughness JPEG; `#ece5d5` cream + `#c8b486` warm champagne gold-cream).
-5. **`Name_Embroidery`**: Assigned exclusively to `NameArea`. Exported with `alphaMode: "BLEND"` and `baseColorFactor: [1.0, 1.0, 1.0, 0.0]` so `NameArea` is invisible until runtime Three.js attaches the Arabic `CanvasTexture` and bump map.
+3. **`Stitch_Thread`**: Heavy-gauge dark indigo/navy thread (`roughness ~0.62`).
+4. **`Emblem_Embroidery`**: Two-tone raised satin embroidery (`1536x1024` RGBA albedo PNG supersampled `3x` at `4608x3072` with color-bleed padding, directional satin-stitch normal PNG, roughness JPEG; `#ece5d5` cream + `#c8b486` warm champagne gold-cream).
+5. **`Name_Embroidery`**: Assigned exclusively to `NameArea`. Exported with `alphaMode: "BLEND"` and `baseColorFactor: [1.0, 1.0, 1.0, 0.0]` so `NameArea` is invisible until runtime Three.js attaches the `Diwany Thuluth` Arabic `CanvasTexture` (`1920x640`) and tangent-space `normalMap` (`768x256`).
 6. **`Buckle_Metal`**: Brushed antique brass (`metallicFactor: 0.92`, `roughnessFactor: 0.35`).
 
 ---
 
 ## 5. `NameArea` Geometry & UV Contract
 
-- **Center position**: `(0.0814, 0.0370, 0.0000) m` — strictly on wearer's left (`+X > 0.075 m`), offset `~1.15 mm` outside `Crown` to avoid Z-fighting.
-- **Dimensions**: `0.0900 m` wide along `Z` (`[-0.045, +0.045]`) × `0.0300 m` high along `Y` (`[0.022, 0.052]`).
+- **Center position**: `(0.0811, 0.0370, 0.0000) m` — strictly on wearer's left (`+X > 0.075 m`), offset `~1.15 mm` outside `Crown` to avoid Z-fighting.
+- **Dimensions**: `0.0900 m` wide along `Z` (`[-0.045, +0.045]`) × `0.0340 m` high along `Y` (`[0.020, 0.054]`).
 - **Normals & Triangle Winding**:
-  - Average outward vertex normal `normal.x = +0.932` (`> 0.75`).
+  - Average outward vertex normal `normal.x = +0.930` (`> 0.75`).
   - 100% of triangles satisfy `dot(cross(p1 - p0, p2 - p0), (1, 0, 0)) > 0`, ensuring single-sided rendering never back-face culls `NameArea`.
 - **UVs (`TEXCOORD_0`)**:
   - Normalized `[0.0, 1.0] × [0.0, 1.0]`.

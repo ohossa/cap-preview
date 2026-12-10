@@ -27,7 +27,30 @@
       <div id="stage" class="stage" aria-label="Interactive 3D cap preview">
         <div id="loader" class="loader-overlay" role="status" aria-live="polite">
           <div class="loader-card">
-            <span class="loader-eyebrow">Semi Seniors 26'</span>
+            <div class="loader-crest" aria-hidden="true">
+              <svg class="loader-ring" viewBox="0 0 120 120">
+                <circle class="ring-track" cx="60" cy="60" r="52" />
+                <circle id="loaderArc" class="ring-arc" cx="60" cy="60" r="52" />
+              </svg>
+              <svg class="loader-cap-mark" viewBox="0 0 64 64">
+                <path
+                  d="M13 40c2.6-12.5 10.5-19 19-19s16.4 6.5 19 19c-6 2-12.3 3-19 3s-13-1-19-3Z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M11.5 40.5c11 3.4 30 3.4 41 0 3.2 2 4.3 4.8 1.2 6-12 3.3-31.4 3.3-43.4 0-3.1-1.2-2-4 1.2-6Z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linejoin="round"
+                />
+                <circle cx="32" cy="19.5" r="2.2" fill="#e5d4ad" />
+              </svg>
+            </div>
+            <span class="loader-eyebrow">Semi Seniors 26' · ASU Medicine</span>
             <p id="loaderText" class="loader-message">Preparing 3D studio preview…</p>
             <progress
               id="loaderProgress"

@@ -28,7 +28,7 @@ All 7 captures completed with `document.documentElement.dataset.capReady === "1"
 
 - **Studio UI & Layout**: Soft warm beige-to-cool-grey studio backdrop frames a rounded WebGL stage. The top-left glass capsule presents the dark-navy `SEMI SENIORS 26'` pill alongside `ASU Medicine Cap Preview` and `Ain Shams University · Faculty of Medicine`; the top-right pill shows `Drag to rotate · Scroll to zoom`.
 - **Single Input & Prohibited UI Check**: Only the bottom RTL Arabic input pill (`أحمد`) is present—no character counter, no side-placement chip, no download/WhatsApp buttons, no size selector, no price/deadline, and no marketing footer.
-- **3D Model & Lighting**: The 6-panel unstructured crown, mottled enzyme-washed navy twill, twin-row radial seams, top button, eyelets, 4-row brim stitching, soft ground shadow, front emblem, and `+X` side Arabic embroidery (`أحمد`) are simultaneously readable at initial framing.
+- **3D Model & Lighting**: The 6-panel unstructured crown, washed navy 2/2 diagonal cotton twill (per-panel arc-length UVs), tucked twin-row indigo radial seams, top button, eyelets, 4-row brim stitching, soft directional + radial contact shadows, two-tone front emblem (`Rockwell Bold` athletic slab `SENIORS` / `ASU`, `SEMI`, `— 26' —`, stethoscope, orbits, stars), and `+X` `Diwany Thuluth` side Arabic embroidery (`أحمد`) are simultaneously readable at initial framing.
 
 ---
 
@@ -56,8 +56,8 @@ All 7 captures completed with `document.documentElement.dataset.capReady === "1"
 
 ![Wearer's left side view with Arabic name](qa/04-side-left-arabic.png)
 
-- Typing `"محمد علي"` renders crisp, un-mirrored RTL Arabic calligraphy in `Aref Ruqaa` Bold horizontally across the curved `+X` `NameArea` patch (`0.090 m × 0.030 m`).
-- Arabic word spaces are preserved cleanly, warm champagne/gold-cream thread tones match the front emblem accent palette, and the patch follows crown curvature with no Z-fighting or clipping against adjacent seams.
+- Typing `"محمد علي"` renders crisp, un-mirrored RTL Arabic calligraphy in `Diwany Thuluth` (`arbfonts diwany thuluth Regular`) horizontally across the curved `+X` `NameArea` patch (`0.090 m × 0.034 m`) onto a `1920×640` `CanvasTexture` + `768×256` tangent-space `normalMap`.
+- Arabic word spaces are preserved cleanly, warm champagne/gold-cream satin thread tones match the front emblem accent palette, and the patch follows crown curvature with no Z-fighting or clipping against adjacent seams.
 
 ---
 
@@ -83,9 +83,9 @@ All 7 captures completed with `document.documentElement.dataset.capReady === "1"
 ![Debug HUD active on desktop](qa/07-debug-hud.png)
 
 - `?debug=1` renders the top-left `#debugHud` telemetry overlay:
-  - `fps: 3` (software SwiftShader in headless capture)
+  - `fps: 4` (software SwiftShader in headless capture)
   - `quality: high (dpr 1.00)`
   - `usingGLB: true`
-  - `draw calls: 15`
-  - `triangles: 75782` (`61,828` `public/cap.glb` triangles + `2` ground shadow-catcher triangles + second-pass `alphaMode: "BLEND"` / `doubleSided: true` draws for `FrontEmblem` `12,672` and `NameArea` `1,280`)
+  - `draw calls: 14`
+  - `triangles: 66480` (`66,476` `public/cap.glb` single-sided triangles + `2` ground shadow-catcher triangles + `2` radial contact-shadow triangles)
   - `NameArea: visible | opacity=1.00 | X=0.081` (confirming wearer's left `+X` placement at `~0.081 m`)

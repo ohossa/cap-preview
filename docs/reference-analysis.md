@@ -58,4 +58,4 @@ The front emblem crosses the front center vertical seam (`X = 0`) across the two
 
 - Positioned horizontally in the center of the wearer's left (`+X`) side panel (`60°–120°`), centered vertically in the lower-mid panel below the side eyelet and above the lower crown topstitching.
 - Embroidered in warm champagne / gold-cream satin thread (`#c8b486`–`#e5d6b0`) matching the secondary accent palette of the front emblem.
-- In `public/cap.glb`, this region is represented by the dedicated `NameArea` curved patch (`0.090 m` wide along `Z` × `0.030 m` high along `Y`), completely invisible (`Alpha = 0`, `alphaMode: "BLEND"`) until runtime Three.js attaches the user's Arabic `CanvasTexture` and bump map.
+- In `public/cap.glb`, this region is represented by the dedicated `NameArea` curved patch (`0.090 m` wide along `Z` × `0.034 m` high along `Y`), completely invisible (`Alpha = 0`, `alphaMode: "BLEND"`) until runtime Three.js attaches the user's Arabic `CanvasTexture` (`1920×640`, `Diwany Thuluth` calligraphy) and tangent-space `normalMap` (`768×256`).

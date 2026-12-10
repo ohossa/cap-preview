@@ -9,9 +9,9 @@ Interactive 3D cap preview for **Ain Shams University · Faculty of Medicine (Se
 ## Features
 
 - **Blender-authored 3D model (`public/cap.glb`)**: Unstructured washed-navy 6-panel cotton twill dad cap with curved visor, 4-row brim stitching, radial panel seams, 6 stitched eyelets, top button, rear keyhole strap, brushed antique-brass buckle, and two-tone raised front emblem (`SEMI / SENIORS / 26' / ASU`, stethoscope, tilted orbits, and 4-point sparkle stars).
-- **Real-time Arabic side embroidery**: Single RTL Arabic-only input (`lang="ar"`, `dir="rtl"`, placeholder `اكتب اسمك`) rendered horizontally across the curved `+X` `NameArea` patch via a high-resolution `1536×512` runtime `CanvasTexture` + bump map (`Aref Ruqaa` Bold with `Rakkas` fallback). Strips Latin letters and digits, preserves Arabic word spaces, enforces a 14-character limit, and keeps `NameArea` transparent when blank.
-- **Studio Three.js viewer**: `ACESFilmicToneMapping`, sRGB output, `RoomEnvironment` PMREM reflections, soft studio shadows on desktop (`high` tier), DPR capped at `<= 2`, `OrbitControls` with drag-to-rotate and gentle auto-rotate until first interaction, and responsive layout down to `360px` width.
-- **Offline-safe self-hosted fonts & subpath build**: Self-hosted `@fontsource/*` `.woff2` fonts and Vite `base: "./"` so the built `dist/` bundle runs identically at `/` and `/cap-preview/`.
+- **Real-time Arabic side embroidery**: Single RTL Arabic-only input (`lang="ar"`, `dir="rtl"`, placeholder `اكتب اسمك`) rendered horizontally across the curved `+X` `NameArea` patch via a high-resolution `1920×640` runtime `CanvasTexture` + `768×256` tangent-space `normalMap` (`Diwany Thuluth` primary font with `Aref Ruqaa` / `Rakkas` fallbacks). Strips Latin letters and digits, preserves Arabic word spaces, enforces a 14-character limit, and keeps `NameArea` transparent when blank.
+- **Studio Three.js viewer**: `ACESFilmicToneMapping`, sRGB output, `RoomEnvironment` PMREM reflections, soft studio + radial contact shadows on desktop (`high` tier), DPR capped at `<= 2`, `OrbitControls` with drag-to-rotate, double-click hero reset, and gentle auto-rotate until first interaction, and responsive layout down to `360px` width.
+- **Offline-safe self-hosted fonts & subpath build**: Self-hosted `Diwany Thuluth` (`woff2` + `ttf`) and `@fontsource/*` `.woff2` fonts with Vite `base: "./"` so the built `dist/` bundle runs identically at `/` and `/cap-preview/`.
 
 ---
 
@@ -71,7 +71,7 @@ Key `public/cap.glb` contract details (see [`docs/model-contract.md`](docs/model
 - Uncompressed glTF 2.0 binary (`+Y` up, `+Z` front, `+X` wearer's left, root `Cap_Root`)
 - 12 named nodes (`Crown`, `BrimTop`, `BrimUnder`, `BrimEdge`, `Button`, `PanelSeams`, `BrimStitching`, `Eyelets`, `FrontEmblem`, `NameArea`, `Strap`, `Buckle`)
 - 6 named materials (`Cap_Fabric`, `Cap_Brim`, `Stitch_Thread`, `Emblem_Embroidery`, `Name_Embroidery`, `Buckle_Metal`)
-- Triangle budget: `40,000–75,000` triangles (`61,828` in committed `public/cap.glb`, `4.20 MB`)
+- Triangle budget: `40,000–75,000` triangles (`66,476` in committed `public/cap.glb`, `5.39 MB`)
 
 ---
 
@@ -105,5 +105,5 @@ Key `public/cap.glb` contract details (see [`docs/model-contract.md`](docs/model
 ## Credits & License
 
 - 3D engine: [Three.js](https://threejs.org/) `0.184.0` (MIT)
-- Arabic & UI typography: [`@fontsource/aref-ruqaa`](https://fontsource.org/fonts/aref-ruqaa), [`@fontsource/rakkas`](https://fontsource.org/fonts/rakkas), [`@fontsource/manrope`](https://fontsource.org/fonts/manrope) (SIL OFL)
+- Arabic & UI typography: Self-hosted `arbfonts diwany thuluth Regular` (`Diwany Thuluth`), [`@fontsource/aref-ruqaa`](https://fontsource.org/fonts/aref-ruqaa), [`@fontsource/rakkas`](https://fontsource.org/fonts/rakkas), [`@fontsource/manrope`](https://fontsource.org/fonts/manrope)
 - License: MIT

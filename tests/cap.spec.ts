@@ -243,7 +243,7 @@ test.describe("Semi Seniors 26' ASU Medicine Cap Preview", () => {
     expect(computedDir).toBe("rtl");
   });
 
-  test("11. Arabic name input uses Aref Ruqaa Bold primary font with Rakkas fallback", async ({
+  test("11. Arabic name input and embroidery use Diwany Thuluth primary font", async ({
     page
   }) => {
     await waitForCapReady(page);
@@ -254,16 +254,22 @@ test.describe("Semi Seniors 26' ASU Medicine Cap Preview", () => {
       return {
         fontFamily: style.fontFamily,
         fontWeight: style.fontWeight,
+        diwanyPlaceholderLoaded: document.fonts.check('400 24px "Diwany Thuluth"', "اكتب اسمك"),
+        diwanyArabicLoaded: document.fonts.check('400 24px "Diwany Thuluth"', "أحمد"),
         arefLoaded: document.fonts.check('700 24px "Aref Ruqaa"', "اكتب اسمك"),
         rakkasLoaded: document.fonts.check('400 24px "Rakkas"', "اكتب اسمك")
       };
     });
 
     const lowerFamily = fontInfo.fontFamily.toLowerCase();
+    expect(lowerFamily).toContain("diwany thuluth");
     expect(lowerFamily).toContain("aref ruqaa");
     expect(lowerFamily).toContain("rakkas");
-    expect(lowerFamily.indexOf("aref ruqaa")).toBeLessThan(lowerFamily.indexOf("rakkas"));
-    expect(Number(fontInfo.fontWeight)).toBeGreaterThanOrEqual(700);
+    expect(lowerFamily.indexOf("diwany thuluth")).toBeLessThan(lowerFamily.indexOf("aref ruqaa"));
+    expect(lowerFamily.indexOf("diwany thuluth")).toBeLessThan(lowerFamily.indexOf("rakkas"));
+    expect(Number(fontInfo.fontWeight)).toBeGreaterThanOrEqual(400);
+    expect(fontInfo.diwanyPlaceholderLoaded).toBe(true);
+    expect(fontInfo.diwanyArabicLoaded).toBe(true);
     expect(fontInfo.arefLoaded).toBe(true);
     expect(fontInfo.rakkasLoaded).toBe(true);
   });

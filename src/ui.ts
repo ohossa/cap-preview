@@ -1,10 +1,14 @@
 import { sanitizeArabicName } from "./arabic";
 
+const RING_CIRCUMFERENCE = 2 * Math.PI * 52;
+
 export interface UiElements {
+  app: HTMLElement;
   stage: HTMLElement;
   loader: HTMLElement;
   loaderText: HTMLElement;
   loaderProgress: HTMLProgressElement;
+  loaderArc: SVGCircleElement | null;
   retryButton: HTMLButtonElement;
   rotateHint: HTMLElement;
   debugHud: HTMLElement;
@@ -21,10 +25,12 @@ export function getUiElements(): UiElements {
   };
 
   return {
+    app: requireEl<HTMLElement>("app"),
     stage: requireEl<HTMLElement>("stage"),
     loader: requireEl<HTMLElement>("loader"),
     loaderText: requireEl<HTMLElement>("loaderText"),
     loaderProgress: requireEl<HTMLProgressElement>("loaderProgress"),
+    loaderArc: document.getElementById("loaderArc") as SVGCircleElement | null,
     retryButton: requireEl<HTMLButtonElement>("retryButton"),
     rotateHint: requireEl<HTMLElement>("rotateHint"),
     debugHud: requireEl<HTMLElement>("debugHud"),
@@ -32,9 +38,16 @@ export function getUiElements(): UiElements {
   };
 }
 
-export function setLoaderProgress(ui: UiElements, percent: number): void {
+export function setLoaderProgress(ui: UiElements, percent: number, phase?: string): void {
   const clamped = Math.max(0, Math.min(100, percent));
   ui.loaderProgress.value = clamped;
+  if (phase) {
+    ui.loaderText.textContent = phase;
+  }
+  if (ui.loaderArc) {
+    const offset = RING_CIRCUMFERENCE * (1 - clamped / 100);
+    ui.loaderArc.style.strokeDashoffset = offset.toFixed(2);
+  }
 }
 
 export function showLoaderError(
@@ -50,6 +63,7 @@ export function showLoaderError(
 
 export function dismissLoader(ui: UiElements): void {
   document.documentElement.dataset.capReady = "1";
+  ui.app.classList.add("is-ready");
   ui.loader.classList.add("is-leaving");
 
   const removeOverlay = () => {
@@ -64,7 +78,15 @@ export function dismissLoader(ui: UiElements): void {
     return;
   }
 
-  ui.loader.addEventListener("transitionend", removeOverlay, { once: true });
+  let finished = false;
+  const finishOnce = () => {
+    if (finished) return;
+    finished = true;
+    removeOverlay();
+  };
+
+  ui.loader.addEventListener("transitionend", finishOnce, { once: true });
+  window.setTimeout(finishOnce, 650);
 }
 
 export function hideRotateHint(ui: UiElements): void {
@@ -76,6 +98,7 @@ export function bindNameInput(
   onNameUpdate: (sanitized: string) => void
 ): () => void {
   let isComposing = false;
+  let lastCompositionEndAt: number | null = null;
 
   const syncValue = () => {
     const raw = input.value;
@@ -93,6 +116,7 @@ export function bindNameInput(
       }
     }
 
+    input.closest(".input-capsule")?.classList.toggle("has-value", sanitized.trim().length > 0);
     onNameUpdate(sanitized);
   };
 
@@ -100,8 +124,9 @@ export function bindNameInput(
     isComposing = true;
   };
 
-  const onCompositionEnd = () => {
+  const onCompositionEnd = (event: CompositionEvent) => {
     isComposing = false;
+    lastCompositionEndAt = event.timeStamp;
     syncValue();
   };
 
@@ -114,7 +139,16 @@ export function bindNameInput(
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && !event.isComposing && !isComposing) {
+    if (event.key === "Enter") {
+      if (event.isComposing || isComposing || event.keyCode === 229) {
+        return;
+      }
+      if (
+        lastCompositionEndAt !== null &&
+        Math.abs(event.timeStamp - lastCompositionEndAt) < 50
+      ) {
+        return;
+      }
       input.blur();
     }
   };

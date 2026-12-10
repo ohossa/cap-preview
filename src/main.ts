@@ -21,12 +21,15 @@ async function boot(): Promise<void> {
 
   try {
     const viewer = await createCapViewer(ui.stage, ui.debugHud, {
-      onProgress: (pct) => setLoaderProgress(ui, pct),
+      onProgress: (pct, phase) => setLoaderProgress(ui, pct, phase),
       onUserInteraction: () => hideRotateHint(ui),
       onNameChanged: (sanitized) => {
         if (ui.nameInput.value !== sanitized) {
           ui.nameInput.value = sanitized;
         }
+        ui.nameInput
+          .closest(".input-capsule")
+          ?.classList.toggle("has-value", sanitized.trim().length > 0);
       }
     });
 

@@ -1,18 +1,43 @@
 import * as THREE from "three";
 
-export const EMBROIDERY_CANVAS_WIDTH = 1536;
-export const EMBROIDERY_CANVAS_HEIGHT = 512;
+export const EMBROIDERY_CANVAS_WIDTH = 1920;
+export const EMBROIDERY_CANVAS_HEIGHT = 640;
+
+const NORMAL_MAP_WIDTH = 768;
+const NORMAL_MAP_HEIGHT = 256;
+
+export const ARABIC_NAME_FONT_FAMILY =
+  '"Diwany Thuluth", "Aref Ruqaa", "Rakkas", Tahoma, Arial, sans-serif';
+
+interface CalligraphyLayout {
+  fontSize: number;
+  drawX: number;
+  baselineY: number;
+  cushionWidth: number;
+  inkLeft: number;
+  inkTop: number;
+  inkRight: number;
+  inkBottom: number;
+}
 
 export class EmbroideryRenderer {
   public readonly colorCanvas: HTMLCanvasElement;
-  public readonly bumpCanvas: HTMLCanvasElement;
+  public readonly normalCanvas: HTMLCanvasElement;
   public readonly colorTexture: THREE.CanvasTexture;
-  public readonly bumpTexture: THREE.CanvasTexture;
+  public readonly normalTexture: THREE.CanvasTexture;
 
   private readonly colorCtx: CanvasRenderingContext2D;
-  private readonly bumpCtx: CanvasRenderingContext2D;
+  private readonly normalCtx: CanvasRenderingContext2D;
+  private readonly maskCanvas: HTMLCanvasElement;
+  private readonly maskCtx: CanvasRenderingContext2D;
   private readonly mesh: THREE.Mesh;
   private readonly material: THREE.MeshStandardMaterial;
+
+  // Pre-allocated typed buffers for zero-GC normal map synthesis
+  private readonly rawAlphaBuf = new Float32Array(NORMAL_MAP_WIDTH * NORMAL_MAP_HEIGHT);
+  private readonly blurTempBuf = new Float32Array(NORMAL_MAP_WIDTH * NORMAL_MAP_HEIGHT);
+  private readonly smoothBuf = new Float32Array(NORMAL_MAP_WIDTH * NORMAL_MAP_HEIGHT);
+
   private renderedName = "";
 
   constructor(mesh: THREE.Mesh, maxAnisotropy: number) {
@@ -27,17 +52,23 @@ export class EmbroideryRenderer {
     this.colorCanvas.width = EMBROIDERY_CANVAS_WIDTH;
     this.colorCanvas.height = EMBROIDERY_CANVAS_HEIGHT;
 
-    this.bumpCanvas = document.createElement("canvas");
-    this.bumpCanvas.width = EMBROIDERY_CANVAS_WIDTH;
-    this.bumpCanvas.height = EMBROIDERY_CANVAS_HEIGHT;
+    this.normalCanvas = document.createElement("canvas");
+    this.normalCanvas.width = NORMAL_MAP_WIDTH;
+    this.normalCanvas.height = NORMAL_MAP_HEIGHT;
 
-    const colorCtx = this.colorCanvas.getContext("2d");
-    const bumpCtx = this.bumpCanvas.getContext("2d");
-    if (!colorCtx || !bumpCtx) {
+    this.maskCanvas = document.createElement("canvas");
+    this.maskCanvas.width = NORMAL_MAP_WIDTH;
+    this.maskCanvas.height = NORMAL_MAP_HEIGHT;
+
+    const colorCtx = this.colorCanvas.getContext("2d", { willReadFrequently: true });
+    const normalCtx = this.normalCanvas.getContext("2d");
+    const maskCtx = this.maskCanvas.getContext("2d", { willReadFrequently: true });
+    if (!colorCtx || !normalCtx || !maskCtx) {
       throw new Error("Unable to initialize 2D canvas contexts for embroidery");
     }
     this.colorCtx = colorCtx;
-    this.bumpCtx = bumpCtx;
+    this.normalCtx = normalCtx;
+    this.maskCtx = maskCtx;
 
     const anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
 
@@ -47,23 +78,28 @@ export class EmbroideryRenderer {
     this.colorTexture.anisotropy = anisotropy;
     this.colorTexture.wrapS = THREE.ClampToEdgeWrapping;
     this.colorTexture.wrapT = THREE.ClampToEdgeWrapping;
+    this.colorTexture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.colorTexture.magFilter = THREE.LinearFilter;
 
-    this.bumpTexture = new THREE.CanvasTexture(this.bumpCanvas);
-    this.bumpTexture.colorSpace = THREE.NoColorSpace;
-    this.bumpTexture.flipY = true;
-    this.bumpTexture.anisotropy = anisotropy;
-    this.bumpTexture.wrapS = THREE.ClampToEdgeWrapping;
-    this.bumpTexture.wrapT = THREE.ClampToEdgeWrapping;
+    this.normalTexture = new THREE.CanvasTexture(this.normalCanvas);
+    this.normalTexture.colorSpace = THREE.NoColorSpace;
+    this.normalTexture.flipY = true;
+    this.normalTexture.anisotropy = anisotropy;
+    this.normalTexture.wrapS = THREE.ClampToEdgeWrapping;
+    this.normalTexture.wrapT = THREE.ClampToEdgeWrapping;
+    this.normalTexture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.normalTexture.magFilter = THREE.LinearFilter;
 
     this.material.color.setHex(0xffffff);
     this.material.map = this.colorTexture;
-    this.material.bumpMap = this.bumpTexture;
-    this.material.bumpScale = 0.0025;
-    this.material.roughness = 0.42;
+    this.material.bumpMap = null;
+    this.material.normalMap = this.normalTexture;
+    this.material.normalScale.set(1.45, 1.45);
+    this.material.roughness = 0.36;
     this.material.metalness = 0.08;
     this.material.transparent = true;
     this.material.depthWrite = false;
-    this.material.alphaTest = 0.04;
+    this.material.alphaTest = 0.03;
 
     this.render("");
   }
@@ -78,15 +114,16 @@ export class EmbroideryRenderer {
 
   public render(rawName: string): void {
     const trimmed = rawName.trim();
+    if (trimmed === this.renderedName.trim() && rawName === this.renderedName && (trimmed === "" ? !this.mesh.visible : this.mesh.visible)) {
+      return;
+    }
     this.renderedName = rawName;
 
     const w = EMBROIDERY_CANVAS_WIDTH;
     const h = EMBROIDERY_CANVAS_HEIGHT;
 
     this.colorCtx.clearRect(0, 0, w, h);
-    this.bumpCtx.globalCompositeOperation = "source-over";
-    this.bumpCtx.fillStyle = "#000000";
-    this.bumpCtx.fillRect(0, 0, w, h);
+    this.resetFlatNormalMap();
 
     if (trimmed.length === 0) {
       this.material.color.setHex(0xffffff);
@@ -94,27 +131,23 @@ export class EmbroideryRenderer {
       this.material.opacity = 0;
       this.mesh.visible = false;
       this.colorTexture.needsUpdate = true;
-      this.bumpTexture.needsUpdate = true;
+      this.normalTexture.needsUpdate = true;
       this.material.needsUpdate = true;
       return;
     }
 
-    const fontSize = this.computeFontSize(trimmed);
-    const font = `700 ${fontSize}px "Aref Ruqaa", "Rakkas", Tahoma, Arial, sans-serif`;
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-
-    this.drawColorEmbroidery(trimmed, font, cx, cy, w, h);
-    this.drawBumpEmbroidery(trimmed, font, cx, cy, w, h);
+    const layout = this.computeCalligraphyLayout(trimmed);
+    this.drawColorEmbroidery(trimmed, layout, w, h);
+    this.drawNormalEmbroidery(trimmed, layout);
 
     this.mesh.visible = true;
     this.material.color.setHex(0xffffff);
     this.material.transparent = true;
     this.material.opacity = 1;
-    this.material.alphaTest = 0.04;
-    this.material.bumpScale = 0.0025;
+    this.material.alphaTest = 0.03;
+    this.material.normalScale.set(1.45, 1.45);
     this.colorTexture.needsUpdate = true;
-    this.bumpTexture.needsUpdate = true;
+    this.normalTexture.needsUpdate = true;
     this.material.needsUpdate = true;
   }
 
@@ -129,141 +162,284 @@ export class EmbroideryRenderer {
 
   public dispose(): void {
     this.colorTexture.dispose();
-    this.bumpTexture.dispose();
+    this.normalTexture.dispose();
   }
 
-  private computeFontSize(text: string): number {
-    const maxWidth = EMBROIDERY_CANVAS_WIDTH * 0.84;
-    const maxHeight = EMBROIDERY_CANVAS_HEIGHT * 0.78;
+  private resetFlatNormalMap(): void {
+    this.normalCtx.fillStyle = "rgb(128, 128, 255)";
+    this.normalCtx.fillRect(0, 0, NORMAL_MAP_WIDTH, NORMAL_MAP_HEIGHT);
+  }
+
+  private applyCanvasTextStyle(
+    ctx: CanvasRenderingContext2D,
+    fontSize: number,
+    scale = 1
+  ): void {
+    const scaled = fontSize * scale;
+    ctx.direction = "rtl";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `400 ${scaled}px ${ARABIC_NAME_FONT_FAMILY}`;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    if ("wordSpacing" in ctx) {
+      (ctx as CanvasRenderingContext2D & { wordSpacing: string }).wordSpacing = `${Math.round(
+        scaled * 0.14
+      )}px`;
+    }
+  }
+
+  private computeCalligraphyLayout(text: string): CalligraphyLayout {
+    const w = EMBROIDERY_CANVAS_WIDTH;
+    const h = EMBROIDERY_CANVAS_HEIGHT;
+    const maxWidth = w * 0.86;
+    const maxHeight = h * 0.82;
 
     this.colorCtx.save();
-    this.colorCtx.direction = "rtl";
-    this.colorCtx.textAlign = "center";
-    this.colorCtx.textBaseline = "middle";
 
-    for (let size = 270; size >= 72; size -= 4) {
-      this.colorCtx.font = `700 ${size}px "Aref Ruqaa", "Rakkas", Tahoma, Arial, sans-serif`;
+    let low = 72;
+    let high = 360;
+    let bestSize = low;
+    let bestMetrics: TextMetrics | null = null;
+
+    // Binary search font size (~7 measureText calls instead of ~85 linear steps)
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      this.applyCanvasTextStyle(this.colorCtx, mid);
       const metrics = this.colorCtx.measureText(text);
-      const measuredHeight =
-        (metrics.actualBoundingBoxAscent || size * 0.65) +
-        (metrics.actualBoundingBoxDescent || size * 0.25);
+      const leftExt = metrics.actualBoundingBoxLeft ?? metrics.width * 0.5;
+      const rightExt = metrics.actualBoundingBoxRight ?? metrics.width * 0.5;
+      const inkWidth = Math.max(metrics.width, leftExt + rightExt);
+      const ascent = metrics.actualBoundingBoxAscent || mid * 0.78;
+      const descent = metrics.actualBoundingBoxDescent || mid * 0.34;
+      const inkHeight = ascent + descent;
 
-      if (metrics.width <= maxWidth && measuredHeight <= maxHeight) {
-        this.colorCtx.restore();
-        return size;
+      if (inkWidth <= maxWidth && inkHeight <= maxHeight) {
+        bestSize = mid;
+        bestMetrics = metrics;
+        low = mid + 2;
+      } else {
+        high = mid - 2;
       }
     }
 
+    if (!bestMetrics) {
+      this.applyCanvasTextStyle(this.colorCtx, bestSize);
+      bestMetrics = this.colorCtx.measureText(text);
+    }
+
     this.colorCtx.restore();
-    return 72;
+
+    const ascent = bestMetrics.actualBoundingBoxAscent || bestSize * 0.78;
+    const descent = bestMetrics.actualBoundingBoxDescent || bestSize * 0.34;
+    const leftExt = bestMetrics.actualBoundingBoxLeft ?? bestMetrics.width * 0.5;
+    const rightExt = bestMetrics.actualBoundingBoxRight ?? bestMetrics.width * 0.5;
+
+    const drawX = w * 0.5 + (leftExt - rightExt) * 0.5;
+    const baselineY = h * 0.5 + (ascent - descent) * 0.5;
+    const cushionWidth = Math.max(3.8, bestSize * 0.032);
+
+    return {
+      fontSize: bestSize,
+      drawX,
+      baselineY,
+      cushionWidth,
+      inkLeft: drawX - leftExt - cushionWidth,
+      inkRight: drawX + rightExt + cushionWidth,
+      inkTop: baselineY - ascent - cushionWidth,
+      inkBottom: baselineY + descent + cushionWidth
+    };
   }
 
   private drawColorEmbroidery(
     text: string,
-    font: string,
-    cx: number,
-    cy: number,
+    layout: CalligraphyLayout,
     w: number,
     h: number
   ): void {
     const ctx = this.colorCtx;
     ctx.save();
-    ctx.direction = "rtl";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = font;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
+    this.applyCanvasTextStyle(ctx, layout.fontSize);
 
-    // Subtle dark satin under-stitch edge for separation on washed-navy twill
-    ctx.shadowColor = "rgba(12, 16, 28, 0.45)";
-    ctx.shadowBlur = 6;
+    // 1. Soft recessed stitch shadow on navy cotton twill
+    ctx.shadowColor = "rgba(8, 12, 22, 0.58)";
+    ctx.shadowBlur = 9;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 3;
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "#a8905e";
-    ctx.strokeText(text, cx, cy);
+    ctx.shadowOffsetY = 4;
+    ctx.lineWidth = layout.cushionWidth + 2.0;
+    ctx.strokeStyle = "#988050";
+    ctx.strokeText(text, layout.drawX, layout.baselineY);
 
-    // Warm champagne / gold-cream satin gradient fill
+    // 2. Satin cushion edge stroke so delicate Thuluth hairlines read cleanly as thread
     ctx.shadowColor = "transparent";
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
+    ctx.lineWidth = layout.cushionWidth;
+    ctx.strokeStyle = "#ceb683";
+    ctx.strokeText(text, layout.drawX, layout.baselineY);
 
-    const sheen = ctx.createLinearGradient(w * 0.14, h * 0.18, w * 0.86, h * 0.84);
-    sheen.addColorStop(0.0, "#e5d6b0");
-    sheen.addColorStop(0.32, "#d6c397");
-    sheen.addColorStop(0.62, "#bfa773");
-    sheen.addColorStop(0.86, "#e3d3ab");
-    sheen.addColorStop(1.0, "#cdb682");
+    // 3. Warm champagne / gold-cream satin gradient matching front emblem accents
+    const sheen = ctx.createLinearGradient(w * 0.14, h * 0.15, w * 0.86, h * 0.85);
+    sheen.addColorStop(0.0, "#f5e8c6");
+    sheen.addColorStop(0.30, "#e2cf9e");
+    sheen.addColorStop(0.58, "#c8b07a");
+    sheen.addColorStop(0.84, "#efe0b8");
+    sheen.addColorStop(1.0, "#d7bf8a");
 
     ctx.fillStyle = sheen;
-    ctx.fillText(text, cx, cy);
+    ctx.fillText(text, layout.drawX, layout.baselineY);
 
-    // Micro thread-strand striations clipped strictly inside glyph alpha
+    // 4. Micro satin-stitch thread striations clipped strictly inside glyph alpha
     ctx.globalCompositeOperation = "source-atop";
-    ctx.strokeStyle = "rgba(255, 248, 228, 0.22)";
-    ctx.lineWidth = 1.6;
-    for (let x = -h; x < w + h; x += 5) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + h * 0.45, h);
-      ctx.stroke();
-    }
+    const xStart = Math.max(0, Math.floor(layout.inkLeft - 16));
+    const xEnd = Math.min(w, Math.ceil(layout.inkRight + 16));
+    const yStart = Math.max(0, Math.floor(layout.inkTop - 16));
+    const yEnd = Math.min(h, Math.ceil(layout.inkBottom + 16));
+    const spanH = yEnd - yStart;
 
-    ctx.strokeStyle = "rgba(130, 108, 62, 0.18)";
-    ctx.lineWidth = 1.2;
-    for (let x = -h + 2.5; x < w + h; x += 5) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + h * 0.45, h);
-      ctx.stroke();
+    ctx.strokeStyle = "rgba(255, 249, 232, 0.24)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let x = xStart - spanH; x < xEnd + spanH; x += 5) {
+      ctx.moveTo(x, yStart);
+      ctx.lineTo(x + spanH * 0.42, yEnd);
     }
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(124, 102, 56, 0.18)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let x = xStart - spanH + 2.5; x < xEnd + spanH; x += 5) {
+      ctx.moveTo(x, yStart);
+      ctx.lineTo(x + spanH * 0.42, yEnd);
+    }
+    ctx.stroke();
 
     ctx.restore();
   }
 
-  private drawBumpEmbroidery(
-    text: string,
-    font: string,
-    cx: number,
-    cy: number,
-    w: number,
-    h: number
-  ): void {
-    const ctx = this.bumpCtx;
-    ctx.save();
-    ctx.direction = "rtl";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = font;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
+  private drawNormalEmbroidery(text: string, layout: CalligraphyLayout): void {
+    const nw = NORMAL_MAP_WIDTH;
+    const nh = NORMAL_MAP_HEIGHT;
+    const scale = nw / EMBROIDERY_CANVAS_WIDTH;
 
-    // Soft bevel step rising from opaque #000000 baseline
-    ctx.strokeStyle = "#787878";
-    ctx.lineWidth = 7;
-    ctx.strokeText(text, cx, cy);
-
-    ctx.fillStyle = "#d4d4d4";
-    ctx.fillText(text, cx, cy);
-
-    // Inner bright ridge for rounded satin thread crown
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.fillStyle = "#f2f2f2";
-    ctx.fillText(text, cx, cy);
-
-    // Subtle thread ridge modulation over non-black raised strokes
-    ctx.globalCompositeOperation = "multiply";
-    ctx.strokeStyle = "rgba(220, 220, 220, 0.72)";
-    ctx.lineWidth = 1.8;
-    for (let x = -h; x < w + h; x += 5) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + h * 0.45, h);
-      ctx.stroke();
+    const pad = 8;
+    const x0 = Math.max(0, Math.floor(layout.inkLeft * scale) - pad);
+    const x1 = Math.min(nw - 1, Math.ceil(layout.inkRight * scale) + pad);
+    const y0 = Math.max(0, Math.floor(layout.inkTop * scale) - pad);
+    const y1 = Math.min(nh - 1, Math.ceil(layout.inkBottom * scale) + pad);
+    const bw = x1 - x0 + 1;
+    const bh = y1 - y0 + 1;
+    if (bw <= 2 || bh <= 2) {
+      return;
     }
 
-    ctx.restore();
+    const mCtx = this.maskCtx;
+    mCtx.clearRect(x0, y0, bw, bh);
+    mCtx.save();
+    this.applyCanvasTextStyle(mCtx, layout.fontSize, scale);
+
+    const mx = layout.drawX * scale;
+    const my = layout.baselineY * scale;
+    const lw = layout.cushionWidth * scale;
+
+    mCtx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    mCtx.lineWidth = lw * 1.15;
+    mCtx.strokeText(text, mx, my);
+
+    mCtx.fillStyle = "#ffffff";
+    mCtx.fillText(text, mx, my);
+    mCtx.restore();
+
+    const maskPixels = mCtx.getImageData(x0, y0, bw, bh).data;
+    const raw = this.rawAlphaBuf;
+    const temp = this.blurTempBuf;
+    const smooth = this.smoothBuf;
+
+    for (let j = 0; j < bh; j++) {
+      const rowOff = j * bw;
+      for (let i = 0; i < bw; i++) {
+        raw[rowOff + i] = maskPixels[(rowOff + i) * 4 + 3] / 255.0;
+      }
+    }
+
+    // O(1) sliding-window horizontal box blur
+    const r = 2;
+    const span = r * 2 + 1;
+    for (let j = 0; j < bh; j++) {
+      const rowOff = j * bw;
+      let acc = raw[rowOff] * (r + 1);
+      for (let k = 1; k <= r; k++) {
+        acc += raw[rowOff + Math.min(bw - 1, k)];
+      }
+      for (let i = 0; i < bw; i++) {
+        temp[rowOff + i] = acc / span;
+        const addIdx = Math.min(bw - 1, i + r + 1);
+        const remIdx = Math.max(0, i - r);
+        acc += raw[rowOff + addIdx] - raw[rowOff + remIdx];
+      }
+    }
+
+    // O(1) sliding-window vertical box blur + angled satin thread grooves
+    for (let i = 0; i < bw; i++) {
+      let acc = temp[i] * (r + 1);
+      for (let k = 1; k <= r; k++) {
+        acc += temp[Math.min(bh - 1, k) * bw + i];
+      }
+      for (let j = 0; j < bh; j++) {
+        const idx = j * bw + i;
+        const a = raw[idx];
+        const pillow = acc / span;
+        if (a > 0.04) {
+          const gx = x0 + i;
+          const gy = y0 + j;
+          const stitchWave =
+            0.5 + 0.5 * Math.sin((gx * 0.72 + gy * 0.69) * ((Math.PI * 2) / 3.4));
+          smooth[idx] = 0.80 * pillow + 0.20 * a * stitchWave;
+        } else {
+          smooth[idx] = 0.0;
+        }
+        const addRow = Math.min(bh - 1, j + r + 1);
+        const remRow = Math.max(0, j - r);
+        acc += temp[addRow * bw + i] - temp[remRow * bw + i];
+      }
+    }
+
+    const regionData = this.normalCtx.createImageData(bw, bh);
+    const reg = regionData.data;
+    const strength = 2.6;
+
+    for (let j = 0; j < bh; j++) {
+      const jm = Math.max(0, j - 1);
+      const jp = Math.min(bh - 1, j + 1);
+      for (let i = 0; i < bw; i++) {
+        const im = Math.max(0, i - 1);
+        const ip = Math.min(bw - 1, i + 1);
+        const localIdx = j * bw + i;
+        const pIdx = localIdx * 4;
+
+        if (raw[localIdx] <= 0.02) {
+          reg[pIdx] = 128;
+          reg[pIdx + 1] = 128;
+          reg[pIdx + 2] = 255;
+          reg[pIdx + 3] = 255;
+          continue;
+        }
+
+        const dhx = smooth[j * bw + ip] - smooth[j * bw + im];
+        const dhy = smooth[jp * bw + i] - smooth[jm * bw + i];
+        const nx = -dhx * strength;
+        const ny = dhy * strength;
+        const nz = 1.0;
+        const inv = 1.0 / Math.hypot(nx, ny, nz);
+
+        reg[pIdx] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+        reg[pIdx + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+        reg[pIdx + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+        reg[pIdx + 3] = 255;
+      }
+    }
+
+    this.normalCtx.putImageData(regionData, x0, y0);
   }
 }
